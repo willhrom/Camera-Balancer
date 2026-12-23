@@ -1,0 +1,7 @@
+# Pinned: newer OpenCV packages only run on macOS 15 and later.
+numpy==2.5.5
+opencv-contrib-python-headless==5.0.0.93
+pywebview==6.2.1
+certifi
+pyobjc-framework-AVFoundation
+pyinstaller==6.22.3

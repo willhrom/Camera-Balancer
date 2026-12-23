@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PTZ Color Match</title>
+<style>
+/* Strictly neutral greys: a tinted interface would skew how the picture looks. */
+:root{--bg:#262626;--panel:#313131;--line:#484848;--text:#ededed;--dim:#b4b4b4;--field:#1e1e1e;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{display:grid;grid-template-columns:340px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);padding:20px;border-right:1px solid var(--line)}
+section{padding:20px;min-width:0}
+h1{font-size:20px;margin:0 0 18px;font-weight:650}
+h2{font-size:15px;margin:22px 0 8px;font-weight:650}
+label{display:block;margin:10px 0 4px;color:var(--dim)}
+input:not([type=checkbox]),select{width:100%;height:36px;background:var(--field);border:1px solid var(--line);border-radius:4px;color:var(--text);font:inherit;padding:0 9px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button,a.btn{display:inline-block;min-height:36px;padding:6px 14px;border:1px solid #777;border-radius:4px;background:transparent;color:var(--text);font:inherit;cursor:pointer;text-decoration:none}
+button:hover:not(:disabled),a.btn:hover{background:#444}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:#ededed;color:#1b1b1b;border-color:#ededed;font-weight:650}
+button.main:hover:not(:disabled){background:#fff}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.check{display:flex;gap:9px;align-items:flex-start;color:var(--text);margin-top:14px}
+.check input{margin:4px 0 0;flex:none}
+.note{color:var(--dim);margin:8px 0 0;font-size:14px}
+.msg{border-left:4px solid #e0a030;background:#3a3a3a;padding:9px 12px;margin:0 0 14px}
+.msg.err{border-color:#e35d4f}
+#view{position:relative;background:#111;aspect-ratio:16/9;max-height:68vh;max-width:calc(68vh*16/9);user-select:none}
+#view img{width:100%;height:100%;display:block}
+#view svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;touch-action:none}
+#blank{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);padding:20px;text-align:center}
+.h{fill:rgba(0,0,0,.35);stroke:#fff;stroke-width:2;cursor:grab}
+#prog{margin:14px 0;max-width:calc(68vh*16/9)}
+progress{width:100%;height:8px;accent-color:#ededed}
+#log{margin:8px 0 0;padding:0;list-style:none;color:var(--dim);font-size:14px}
+#scope{display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin:14px 0}#scope svg{width:320px;max-width:100%;background:#171717;flex:none}#scope>div{flex:1 1 220px;max-width:420px}#lev{font-size:18px;font-weight:600}
+.big{display:flex;gap:36px;flex-wrap:wrap;margin:6px 0 14px}
+.big b{display:block;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+.big span{color:var(--dim)}
+.sw{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-width:720px}
+.sw>div{height:74px;display:grid;grid-template-columns:1fr 1fr;position:relative}
+.sw i{position:absolute;left:25%;right:25%;top:24%;bottom:24%}
+.sw em{position:absolute;right:0;bottom:0;background:#262626;color:#ededed;font:12px system-ui;padding:1px 5px}
+table{border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+td,th{padding:4px 22px 4px 0;text-align:left;border-bottom:1px solid var(--line);font-weight:400}
+th{color:var(--dim)}
+[hidden]{display:none!important}
+@media(max-width:820px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.sw>div{height:52px}}
+</style></head><body><main>
+<aside>
+<h1>PTZ Color Match</h1>
+<form id="cf">
+<label for="host">Camera IP address</label><input id="host" placeholder="192.168.0.10" autocomplete="off">
+<div class="two"><div><label for="user">User name</label><input id="user" placeholder="If needed" autocomplete="off"></div>
+<div><label for="pw">Password</label><input id="pw" type="password" autocomplete="off"></div></div>
+<label for="source">Picture from</label>
+<select id="source"><option value="jpeg">Camera's web preview</option><option value="rtsp">RTSP stream</option><option value="capture">SDI or HDMI capture card</option></select>
+<div id="dev" hidden><label for="option">Capture device number</label><input id="option" value="0" inputmode="numeric"></div>
+<div class="row"><button class="main" id="go">Connect</button><button type="button" id="demo">Try demo camera</button></div>
+</form>
+<h2>Chart</h2>
+<select id="chart" aria-label="Chart type"><option value="new">24 patch card (Nov 2014 or newer)</option><option value="old">24 patch card (before Nov 2014)</option><option value="screen">Chart on a screen</option><option value="video">X-Rite ColorChecker Video</option><option value="boxes">75% boxes, chart on a screen</option><option value="gray">Plain gray or white card</option></select>
+<p class="note" id="cnote"></p>
+<div class="row" id="scr" hidden><a class="btn" id="ochart" href="/chart" target="_blank">Open chart</a><a class="btn" id="schart" href="/chart.png?save" download="color-chart.png">Save image for a tablet</a></div>
+<div class="row"><button id="find" disabled>Find chart</button></div>
+<div id="aimbox" hidden><label for="aim">Aim for</label><select id="aim"><option value="natural">Correct hues, keep the camera's saturation</option><option value="half">Correct hues, halfway to the 75% boxes</option><option value="boxes">In the 75% boxes (strong color)</option></select></div>
+<h2>Adjust</h2>
+<select id="mode" aria-label="What to adjust"><option value="full">Everything the camera allows</option><option value="matrix">White balance and main matrix</option><option value="wb">White balance only</option></select>
+<label class="check"><input type="checkbox" id="bars" checked><span>Check the video path with color bars first</span></label>
+<label class="check"><input type="checkbox" id="others"><span>Check that the other scenes did not change. This briefly switches the camera through them, before and after</span></label>
+<p class="note" id="sc"></p>
+<p class="note">Take this camera off air. Its output changes visibly while this runs.</p>
+<div class="row"><button class="main" id="cal" disabled>Calibrate</button><button id="stop" hidden>Stop</button></div>
+<div id="saved" hidden><h2>Saved calibrations</h2><select id="prof" aria-label="Saved calibration"></select><div class="row"><button id="apply" disabled>Send to camera</button></div></div>
+<p class="note" id="ver" hidden style="margin-top:28px"><span id="vtext"></span> <button id="ucheck" style="min-height:28px;padding:2px 10px;margin-left:6px">Check for updates</button></p>
+</aside>
+<section>
+<div id="msg" role="alert"></div>
+<div class="msg" id="upd" hidden><span id="utext"></span><div class="row"><button id="uget">Install and restart</button><a class="btn" id="unote" target="_blank" href="#">What's new</a></div></div>
+<div class="msg" id="owed" hidden><span id="otext"></span><div class="row"><button id="oback">Put old settings back</button></div></div>
+<div id="view"><img id="img" alt="Live camera picture" hidden><svg id="svg" hidden></svg><div id="blank">Connect to a camera to see its picture.</div></div>
+<p class="note" id="status"></p>
+<div id="scope" hidden><svg id="vs" viewBox="-160 -160 320 320" role="img" aria-label="Vectorscope with 75% boxes"></svg><div><b id="lev"></b><p class="note" id="snote"></p></div></div>
+<div id="prog" hidden><div id="ptext" role="status"></div><progress id="pbar" max="1" value="0"></progress></div>
+<ul id="log"></ul>
+<div id="res" hidden></div>
+</section></main>
+<script>
+const $=i=>document.getElementById(i),NS='http://www.w3.org/2000/svg';
+let quad=null,conn=null,running=false,shown=null,loading=false;
+let cells=null;
+const notes={video:'Color chip side. Fill about a third of the picture or more, evenly lit, no glare. Drag the outline to the outer corners of the whole block of chips if needed. Each small square should sit inside one chip.',new:'Hold the card where your subject will be, in the light you will shoot in, and fill about a third of the picture or more.',old:'Same card, older pigments. Check the date printed on the back.',
+boxes:'Puts the six 75% colors in their vectorscope boxes. First set the iris so the 75% gray patch reads 75%. This balances to the screen, not to your room light.',
+screen:'This makes the screen itself look neutral. Good for LED walls, on-set monitors, and matching several cameras to each other. For people under stage or room light, use a printed card in that light.',
+gray:'Sets white balance only. Drag the box so it sits fully inside the card.'};
+async function post(u,d={}){const r=await fetch(u,{method:'POST',headers:{'X-PTZ':'1','Content-Type':'application/json'},body:JSON.stringify(d)}).catch(()=>{throw Error('The app has stopped. Start it again, then reload this page.')});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+function say(t,err=true){$('msg').innerHTML='';if(t){const d=document.createElement('div');d.className='msg'+(err?' err':'');d.textContent=t;$('msg').append(d)}}
+function sync(){const ok=!!conn&&!running;$('find').disabled=!ok;$('cal').disabled=!ok||!quad;$('go').disabled=$('demo').disabled=running;$('chart').disabled=$('mode').disabled=$('bars').disabled=$('others').disabled=running;$('apply').disabled=!ok;$('stop').hidden=!running;$('mode').disabled=running||$('chart').value=='gray'}
+function setChart(){const c=$('chart').value;$('cnote').textContent=notes[c];const sc=c=='screen'||c=='boxes',bx=c=='boxes'?'boxes':'';$('scr').hidden=!sc;$('aimbox').hidden=c!='video';cells=null;$('ochart').href='/chart'+(bx?'?'+bx:'');$('schart').href='/chart.png?save'+bx;$('schart').download=bx?'color-chart-75.png':'color-chart.png';if(c=='gray')$('mode').value='wb';else if(c=='screen')$('mode').value='wb';else $('mode').value='full';quad=null;draw();sync()}
+async function connect(demo){say('');$('status').textContent='Connecting…';quad=null;conn=null;draw();sync();$('res').hidden=true;$('log').innerHTML='';
+ try{conn=await post('/api/connect',{demo,chart:$('chart').value,host:$('host').value,user:$('user').value,password:$('pw').value,source:$('source').value,option:$('option').value});
+ $('status').textContent=conn.demo?'Demo camera: a simulation, no hardware involved.':`${conn.model} at ${conn.host}. Picture: ${conn.source}`;$('blank').hidden=true;$('img').hidden=false;try{if(!demo)localStorage.host=$('host').value}catch(e){}await pull();await find();scene()}
+ catch(e){$('status').textContent='';$('img').hidden=true;$('blank').hidden=false;say(e.message)}sync()}
+async function find(){try{const r=await post('/api/detect',{chart:$('chart').value});quad=r.quad;cells=r.cells||null;draw();
+ const g=$('chart').value=='gray';say(r.found||g?'':'Could not find the chart by itself. Drag the four corners to the outer corners of the patch area.',false)}catch(e){say(e.message)}sync()}
+const BX=[['Yl',1,1,0],['Cy',0,1,1],['G',0,1,0],['Mg',1,0,1],['R',1,0,0],['B',0,0,1]].map(([n,r,g,b])=>[n,.75*(-.114572*r-.385428*g+.5*b),.75*(.5*r-.454153*g-.045847*b)]);
+async function scope(){const c=$('chart').value;if(!conn||!quad||c=='gray'){$('scope').hidden=true;return}
+ let d;try{d=await post('/api/scope',{chart:c,quad})}catch(e){return}if(!d.points){$('scope').hidden=true;return}$('scope').hidden=false;
+ const s=$('vs'),K=300,el=(n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t)e.textContent=t;s.append(e)};s.innerHTML='';
+ el('circle',{r:150,fill:'none',stroke:'#555'});el('path',{d:'M-150 0H150M0 -150V150',stroke:'#444'});el('path',{d:'M0 0L-81.7 -125.8',stroke:'#8a7a6a','stroke-dasharray':'3 4'});
+ BX.forEach(([n,b,r])=>{el('rect',{x:b*K-7.5,y:-r*K-7.5,width:15,height:15,fill:'none',stroke:'#ddd','stroke-width':1.5});const m=Math.hypot(b,r);el('text',{x:b*K+b/m*19,y:-r*K-r/m*19+4,fill:'#ccc','font-size':12,'text-anchor':'middle'},n)});
+ if(c=='video')BX.forEach(([n,b,r])=>el('path',{d:`M0 0L${b*K} ${-r*K}`,stroke:'#666'}));
+ if(c!='boxes')d.targets.slice(0,18).forEach(([b,r])=>el('path',{d:`M${b*K-4} ${-r*K}h8M${b*K} ${-r*K-4}v8`,stroke:'#aaa'}));
+ d.points.forEach(([b,r],i)=>el('circle',{cx:b*K,cy:-r*K,r:(c=='boxes'||c=='video')&&i<6?4.5:3,fill:'#fff','fill-opacity':(c=='boxes'||c=='video')&&i>5&&i<18?.4:1}));
+ const vd=c=='video',bx=c=='boxes',l=d.level;$('lev').textContent=!d.ok?'Chart not lined up':bx?`75% gray reads ${l}%`+(l<71?': open the iris':l>79?': close the iris':': good'):vd?`Lightest gray step reads ${l}%`:`White patch reads ${l}%`;
+ $('snote').textContent=vd?'The six bright dots are the strong colors. Each belongs on the line from the center to its box. The faint dots are the pale colors and skin tones. Skin should gather around the dashed line.':bx?'The six bright dots should sit in the boxes. The faint dots are half-strength colors and skin tones. The dashed line is the skin tone line.':'Each dot should sit on its small cross, which is the true color of that patch. A printed card is less saturated than the 75% boxes in most colors, so its dots belong inside them.'}
+function draw(){const s=$('svg');s.innerHTML='';s.toggleAttribute('hidden',!quad);if(!quad)return;s.setAttribute('viewBox','0 0 1600 900');s.setAttribute('preserveAspectRatio','none');
+ const P=quad.map(([x,y])=>[x*1600,y*900]),el=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);s.append(e);return e};
+ el('polygon',{points:P.map(p=>p.join()).join(' '),fill:'none',stroke:'#fff','stroke-width':3});
+ if(cells)cells.forEach((c,i)=>el('polygon',{points:c.map(([x,y])=>x*1600+','+y*900).join(' '),fill:'none',stroke:'#fff','stroke-width':2.5}));
+ if($('chart').value!='gray'&&$('chart').value!='video'){const L=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const w=D(P[0],P[1])>=D(P[1],P[2]),nx=w?6:4,ny=w?4:6;for(let i=1;i<nx;i++){const a=L(P[0],P[1],i/nx),b=L(P[3],P[2],i/nx);el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#fff','stroke-opacity':.45,'stroke-width':1.5})}
+  for(let i=1;i<ny;i++){const a=L(P[0],P[3],i/ny),b=L(P[1],P[2],i/ny);el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#fff','stroke-opacity':.45,'stroke-width':1.5})}}
+ if(!running)P.forEach((p,i)=>{const c=el('circle',{cx:p[0],cy:p[1],r:15,class:'h'});c.dataset.i=i})}
+let drag=null;$('svg').onpointerdown=e=>{if(e.target.dataset.i!=null){drag=+e.target.dataset.i;$('svg').setPointerCapture(e.pointerId)}};
+$('svg').onpointermove=e=>{if(drag==null)return;const b=$('svg').getBoundingClientRect();quad[drag]=[Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))];draw()};
+$('svg').onpointerup=$('svg').onpointercancel=async()=>{const was=drag;drag=null;if(was!=null&&$('chart').value=='video'){try{const r=await post('/api/detect',{chart:'video',quad});cells=r.cells;draw();say(r.found?'':'Chips not recognized yet. Put the corners on the outer corners of the whole block of chips.',false)}catch(e){say(e.message)}}};
+async function scene(){if(!conn||running)return;let s;try{s=await (await fetch('/api/scene')).json()}catch(e){return}
+ $('sc').textContent=s.name?`Changes go to ${s.name}, the scene the camera is on now.`:'';$('cal').textContent=s.name?'Calibrate '+s.name:'Calibrate';$('apply').textContent=s.name?'Send to '+s.name:'Send to camera';
+ $('owed').hidden=!s.owed;$('otext').textContent=s.owed?`${s.owed} still holds settings from an interrupted calibration.${s.name==s.owed?'':` The camera is on ${s.name}. Select ${s.owed} first.`}`:'';$('oback').disabled=s.name!=s.owed}
+$('oback').onclick=async()=>{try{const r=await post('/api/apply',{undo:'owed'});say('Old settings are back in '+r.scene+'.',false);scene()}catch(e){say(e.message)}};
+setInterval(scene,1600);
+async function pull(){if(!conn||loading)return;loading=true;try{const r=await fetch('/frame.jpg?'+Date.now());if(r.ok){const u=URL.createObjectURL(await r.blob()),i=$('img'),o=i.src;i.src=u;await i.decode().catch(()=>{});$('view').style.aspectRatio=i.naturalWidth+'/'+i.naturalHeight;if(o)URL.revokeObjectURL(o)}}catch(e){}loading=false}
+$('cal').onclick=async()=>{say('');$('res').hidden=true;$('log').innerHTML='';try{await post('/api/calibrate',{chart:$('chart').value,mode:$('mode').value,aim:$('aim').value,bars:$('bars').checked,others:$('others').checked,quad});running=true;shown=null;draw();sync();poll()}catch(e){say(e.message)}};
+$('stop').onclick=()=>{$('stop').disabled=true;post('/api/stop').catch(e=>say(e.message))};
+async function poll(){let s;try{s=await (await fetch('/api/status')).json()}catch(e){running=false;sync();return say('The app has stopped. Start it again, then reload this page.')}
+ const j=s.job;profs(s.profiles,s.matches);$('prog').hidden=!j.running;$('pbar').value=j.f;$('ptext').textContent=j.text;
+ $('log').replaceChildren(...j.log.map(t=>{const l=document.createElement('li');l.textContent=t;return l}));
+ if(j.running){pull();return setTimeout(poll,400)}running=false;$('stop').disabled=false;draw();sync();scene();if(j.error)say(j.error);if(j.result)result(j.result)}
+const css=c=>`rgb(${c.join()})`;
+function result(r){const R=$('res'),e=(t,x,p=R)=>{const n=document.createElement(t);if(x!=null)n.textContent=x;p.append(n);return n};R.innerHTML='';R.hidden=false;
+ e('h2',r.scene==null?'Result':'Result for '+r.scene_name);if(r.others&&!r.others.changed.length)e('p',`Checked ${r.others.scenes.join(', ')}: no color setting changed.`).className='note';r.warnings.forEach(w=>{e('div',w).className='msg'});
+ const b=e('div');b.className='big';const st=(v,t)=>{const d=e('div',null,b);e('b',v,d);e('span',t,d)};
+ const av=a=>(a.reduce((s,x)=>s+Math.abs(x),0)/a.length);if(r.after.hue){st(`${av(r.before.hue).toFixed(1)}° → ${av(r.after.hue).toFixed(1)}°`,'Average hue error, six strong colors');st(`${av(r.before.reach).toFixed(0)}% → ${av(r.after.reach).toFixed(0)}%`,'Average way out to the 75% boxes');if(r.after.miss>=0)st(`${r.before.miss.toFixed(1)}% → ${r.after.miss.toFixed(1)}%`,'Difference from the matched camera');if(r.after.inside!=null)st(`${r.before.inside} → ${r.after.inside} of 6`,'Colors in their 75% box')}else if(r.after.inside!=null){st(`${r.before.inside} → ${r.after.inside} of 6`,'Colors in their 75% box');st(`${r.before.miss.toFixed(1)}% → ${r.after.miss.toFixed(1)}%`,'Average miss on the scope')}
+ if(r.after.avg!=null)st(`${r.before.avg.toFixed(1)} → ${r.after.avg.toFixed(1)}`,'Average color error');if(r.target)st(`${r.before.max.toFixed(1)} → ${r.after.max.toFixed(1)}`,'Worst patch');
+ const pc=v=>(v>0?'+':'')+v.toFixed(1)+'%';st(`${pc(r.after.cast[0])} / ${pc(r.after.cast[1])}`,`Red / blue cast left (was ${pc(r.before.cast[0])} / ${pc(r.before.cast[1])})`);
+ const u=e('div');u.className='row';const was=e('button','Show old settings on camera',u),nw=e('button','Use new settings',u);nw.disabled=true;
+ const sw=async(k,a,z)=>{a.disabled=true;try{await post('/api/apply',{undo:k});z.disabled=false;setTimeout(pull,600)}catch(x){a.disabled=false;say(x.message)}};was.onclick=()=>sw('before',was,nw);nw.onclick=()=>sw('after',nw,was);
+ if(r.target){e('p','Left half: before. Right half: after. Center: what the patch should be. Number: error after, where under 2 is hard to see.').className='note';const g=e('div');g.className='sw';g.style.marginTop='10px';
+  r.target.forEach((t,i)=>{const d=e('div',null,g);d.title=`${r.patches[i]}: ${r.before.de[i]} → ${r.after.de[i]}`;e('span',null,d).style.background=css(r.before.rgb[i]);e('span',null,d).style.background=css(r.after.rgb[i]);e('i',null,d).style.background=css(t);e('em',r.after.de[i].toFixed(1),d)})}
+ if(r.after.hue){e('h2','Strong colors');const t=e('table'),h=e('tr',null,t);['Color','Hue error before','Now','Way to box before','Now'].forEach(x=>e('th',x,h));r.after.hue.forEach((v,i)=>{const q=e('tr',null,t);[r.patches[i],r.before.hue[i].toFixed(1)+'°',v.toFixed(1)+'°',r.before.reach[i]+'%',r.after.reach[i]+'%'].forEach(x=>e('td',x,q))})}
+ e('h2','Camera settings');const t=e('table'),h=e('tr',null,t);['Setting','Before','Now'].forEach(x=>e('th',x,h));r.settings.forEach(s=>{const q=e('tr',null,t);s.forEach(x=>e('td',x,q))});
+ if(r.profile)e('p','Saved as '+r.profile).className='note'}
+function profs(l,m=[]){const a=$('aim');if(a.options.length!=3+m.length){const v=a.value;[...a.options].slice(3).forEach(o=>o.remove());m.forEach(n=>a.add(new Option('Match '+n.replace('.json',''),n)));a.value=v}$('saved').hidden=!l.length;const s=$('prof');if(s.options.length!=l.length)s.replaceChildren(...l.map(n=>new Option(n.replace('.json',''),n)))}
+$('apply').onclick=async()=>{try{const r=await post('/api/apply',{name:$('prof').value});say('Sent to '+r.scene+'.',false);setTimeout(pull,600)}catch(e){say(e.message)}};
+$('cf').onsubmit=e=>{e.preventDefault();connect(false)};$('demo').onclick=()=>connect(true);$('find').onclick=find;$('source').onchange=()=>$('dev').hidden=$('source').value!='capture';
+$('chart').onchange=()=>{setChart();if(conn)conn.demo?connect(true):find()};
+let ut=0;
+async function upd(d){let s;try{s=d?await post('/api/update',d):await (await fetch('/api/update')).json()}catch(e){if(d)say(e.message);return}
+ $('ver').hidden=!s.enabled;if(!s.enabled)return;const k=s.status,busy=['downloading','installing','restarting'].includes(k);
+ $('vtext').textContent='Version '+s.version+(k=='checking'?'. Checking…':k=='current'&&d?'. Up to date.':k=='error'?'. '+s.error:'');
+ $('upd').hidden=!(k=='available'||busy);$('unote').href=s.page||'#';$('uget').hidden=$('unote').hidden=busy;$('uget').disabled=running;
+ $('utext').textContent=k=='downloading'?`Downloading version ${s.latest}: ${Math.round(s.progress*100)}%`:k=='installing'?'Checking and installing…':k=='restarting'?'Restarting with the new version…':(s.error?s.error+' ':'')+`Version ${s.latest} is available. You have ${s.version}.`;
+ clearTimeout(ut);ut=setTimeout(()=>upd(),busy||k=='checking'?500:15000)}
+$('ucheck').onclick=()=>upd({action:'check'});$('uget').onclick=()=>upd({action:'install'}).then(()=>{clearTimeout(ut);ut=setTimeout(()=>upd(),400)});upd();setTimeout(()=>upd(),4000);
+setInterval(()=>{if(!running)pull()},700);setInterval(scope,800);setChart();try{$('host').value=localStorage.host||''}catch(e){}
+fetch('/api/status').then(r=>r.json()).then(s=>{profs(s.profiles,s.matches)});
+</script></body></html>

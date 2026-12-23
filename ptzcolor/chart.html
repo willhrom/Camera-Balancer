@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>Color chart</title>
+<style>html,body{margin:0;height:100%;background:#3a3a3a;overflow:hidden;cursor:none}img{width:100vw;height:100vh;object-fit:contain;display:block}
+p{position:fixed;left:0;right:0;bottom:8px;text-align:center;font:15px system-ui;color:#ddd;margin:0}:fullscreen p{display:none}</style>
+<img id="c" alt="24 patch color chart"><p>Click for full screen. Set brightness high, and turn off night mode, True Tone and auto brightness.</p>
+<script>document.getElementById("c").src="/chart.png"+location.search;document.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()</script>
